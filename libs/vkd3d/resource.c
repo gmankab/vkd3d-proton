@@ -6226,6 +6226,9 @@ void d3d12_desc_create_cbv(vkd3d_cpu_descriptor_va_t desc_va,
         descriptor_info.buffer.buffer = resource->vk_buffer;
         descriptor_info.buffer.offset = desc->BufferLocation - resource->va;
         descriptor_info.buffer.range = min(desc->SizeInBytes, resource->size - descriptor_info.buffer.offset);
+        if (!descriptor_info.buffer.range)
+            WARN("Zero CBV range: requested %u, offset %"PRIu64", allocation %"PRIu64".\n",
+                    desc->SizeInBytes, (uint64_t)descriptor_info.buffer.offset, (uint64_t)resource->size);
 
         vkd3d_init_write_descriptor_set(&vk_writes[vk_write_count++], &d, binding, vk_descriptor_type, &descriptor_info);
     }
@@ -6296,7 +6299,7 @@ static unsigned int vkd3d_view_flags_from_d3d12_buffer_srv_flags(D3D12_BUFFER_SR
 static void vkd3d_buffer_view_get_bound_range_ssbo(
         struct d3d12_device *device, struct d3d12_resource *resource,
         VkDeviceSize offset, VkDeviceSize range, VkDescriptorBufferInfo *vk_buffer,
-        struct vkd3d_bound_buffer_range *bound_range)
+        struct vkd3d_bound_buffer_range *bound_range, const char *kind)
 {
     if (resource)
     {
@@ -6308,6 +6311,9 @@ static void vkd3d_buffer_view_get_bound_range_ssbo(
         vk_buffer->buffer = resource->res.vk_buffer;
         vk_buffer->offset = resource->mem.offset + aligned_begin;
         vk_buffer->range = aligned_end - aligned_begin;
+        if (!vk_buffer->range)
+            WARN("Zero %s range: requested %"PRIu64", offset %"PRIu64", resource width %"PRIu64", aligned start %"PRIu64".\n",
+                    kind, (uint64_t)range, (uint64_t)offset, (uint64_t)resource->desc.Width, (uint64_t)aligned_begin);
 
         bound_range->byte_offset = offset - aligned_begin;
         bound_range->byte_count = range;
@@ -6832,7 +6838,7 @@ static void vkd3d_create_buffer_srv(vkd3d_cpu_descriptor_va_t desc_va,
 
             vkd3d_buffer_view_get_bound_range_ssbo(device, resource,
                     desc->Buffer.FirstElement * format_stride, desc->Buffer.NumElements * format_stride,
-                    &descriptor_info[vk_write_count].buffer, &bound_range);
+                    &descriptor_info[vk_write_count].buffer, &bound_range, "SRV");
 
             vkd3d_init_write_descriptor_set(&vk_write[vk_write_count], &d, binding,
                     vk_descriptor_type, &descriptor_info[vk_write_count]);
@@ -7912,7 +7918,7 @@ static void vkd3d_create_buffer_uav(vkd3d_cpu_descriptor_va_t desc_va, struct d3
 
             vkd3d_buffer_view_get_bound_range_ssbo(device, resource,
                     desc->Buffer.FirstElement * format_stride, desc->Buffer.NumElements * format_stride,
-                    buffer_info, &bound_range);
+                    buffer_info, &bound_range, "UAV");
 
             vkd3d_init_write_descriptor_set(&vk_write[vk_write_count], &d, binding,
                     vk_descriptor_type, &descriptor_info[vk_write_count]);
