@@ -1615,7 +1615,7 @@ struct d3d12_null_descriptor_template
         {
             uint8_t *dst_base;
             size_t desc_size;
-            /* If NULL, mutable descriptor type, pull appropriate payload from bindless_state. */
+            /* Default null payload for this binding. */
             const uint8_t *src_payload;
         } payloads[VKD3D_MAX_BINDLESS_DESCRIPTOR_SETS];
 
@@ -1628,6 +1628,7 @@ struct d3d12_null_descriptor_template
         } descriptors;
     } writes;
 
+    uint32_t mutable_type_masks[VKD3D_MAX_BINDLESS_DESCRIPTOR_SETS];
     unsigned int num_writes;
     unsigned int set_info_mask;
     bool has_mutable_descriptors;
@@ -4580,6 +4581,7 @@ struct vkd3d_bindless_set_info
 {
     VkDescriptorType vk_descriptor_type;
     VkDescriptorType vk_init_null_descriptor_type;
+    uint32_t mutable_type_mask;
     D3D12_DESCRIPTOR_HEAP_TYPE heap_type;
     uint32_t flags; /* vkd3d_bindless_set_flag */
     uint32_t set_index;
@@ -4595,6 +4597,11 @@ struct vkd3d_bindless_set_info
     /* Unused for descriptor buffers. */
     VkDescriptorSetLayout vk_host_set_layout;
 };
+
+static inline uint32_t vkd3d_null_descriptor_type_bit(VkDescriptorType type)
+{
+    return (uint32_t)type < 32 ? 1u << (uint32_t)type : 0;
+}
 
 struct vkd3d_bindless_state
 {

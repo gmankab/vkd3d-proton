@@ -5959,6 +5959,7 @@ static void d3d12_descriptor_heap_write_null_descriptor_template(vkd3d_cpu_descr
     VkDeviceAddress *va;
     const uint8_t *src;
     uint8_t *dst;
+    uint32_t requested_type_bit;
 
     desc = d3d12_desc_decode_va(desc_va);
 
@@ -5977,6 +5978,7 @@ static void d3d12_descriptor_heap_write_null_descriptor_template(vkd3d_cpu_descr
 
     num_writes = null_descriptor_template->num_writes;
     offset = desc.offset;
+    requested_type_bit = vkd3d_null_descriptor_type_bit(vk_mutable_descriptor_type);
 
     if (null_descriptor_template->has_descriptor_buffer)
     {
@@ -5987,7 +5989,7 @@ static void d3d12_descriptor_heap_write_null_descriptor_template(vkd3d_cpu_descr
             dst = desc.heap->sets[i].mapped_set;
             dst += offset * null_descriptor_template->writes.payloads[i].desc_size;
             src = null_descriptor_template->writes.payloads[i].src_payload;
-            if (!src)
+            if (null_descriptor_template->mutable_type_masks[i] & requested_type_bit)
                 src = vkd3d_bindless_state_get_null_descriptor_payload(bindless_state, vk_mutable_descriptor_type);
             memcpy(dst, src, null_descriptor_template->writes.payloads[i].desc_size);
         }
@@ -5999,7 +6001,7 @@ static void d3d12_descriptor_heap_write_null_descriptor_template(vkd3d_cpu_descr
         for (i = 0; i < num_writes; i++)
         {
             writes[i] = null_descriptor_template->writes.descriptors.writes[i];
-            if (writes[i].descriptorType == VK_DESCRIPTOR_TYPE_MUTABLE_EXT)
+            if (null_descriptor_template->mutable_type_masks[i] & requested_type_bit)
                 writes[i].descriptorType = vk_mutable_descriptor_type;
             writes[i].dstArrayElement = offset;
         }
@@ -10062,15 +10064,9 @@ static void d3d12_descriptor_heap_add_null_descriptor_template_buffers(
     null_descriptor_template = &descriptor_heap->null_descriptor_template;
     index = descriptor_heap->null_descriptor_template.num_writes;
 
-    if (set_info->vk_descriptor_type == VK_DESCRIPTOR_TYPE_MUTABLE_EXT)
-        null_descriptor_template->writes.payloads[index].src_payload = NULL;
-    else
-    {
-        null_descriptor_template->writes.payloads[index].src_payload =
-                vkd3d_bindless_state_get_null_descriptor_payload(
-                        &descriptor_heap->device->bindless_state,
-                        set_info->vk_descriptor_type);
-    }
+    null_descriptor_template->mutable_type_masks[index] = set_info->mutable_type_mask;
+    null_descriptor_template->writes.payloads[index].src_payload = vkd3d_bindless_state_get_null_descriptor_payload(
+            &descriptor_heap->device->bindless_state, set_info->vk_init_null_descriptor_type);
 
     null_descriptor_template->writes.payloads[index].dst_base =
             descriptor_heap->sets[set_info->set_index].mapped_set;
@@ -10108,8 +10104,9 @@ static void d3d12_descriptor_heap_add_null_descriptor_template_descriptors(
     /* Replaced when instantiating template. */
     write->dstArrayElement = 0;
 
-    /* For mutable, will be replaced when instantiating template. */
-    write->descriptorType = set_info->vk_descriptor_type;
+    /* Use a supported null type when a split sibling cannot accept the requested type. */
+    descriptor_heap->null_descriptor_template.mutable_type_masks[index] = set_info->mutable_type_mask;
+    write->descriptorType = set_info->vk_init_null_descriptor_type;
 
     write->pBufferInfo = &descriptor_heap->null_descriptor_template.writes.descriptors.buffer;
     write->pImageInfo = &descriptor_heap->null_descriptor_template.writes.descriptors.image;

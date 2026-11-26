@@ -7385,6 +7385,7 @@ static HRESULT vkd3d_bindless_state_add_binding(struct vkd3d_bindless_state *bin
 
     set_info->vk_descriptor_type = vk_descriptor_type;
     set_info->vk_init_null_descriptor_type = vk_init_null_descriptor_type;
+    set_info->mutable_type_mask = 0;
     set_info->heap_type = flags & VKD3D_BINDLESS_SET_SAMPLER
             ? D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER
             : D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -7476,6 +7477,8 @@ static HRESULT vkd3d_bindless_state_add_binding(struct vkd3d_bindless_state *bin
         mutable_descriptor_list[set_info->binding_index].descriptorTypeCount =
                 vkd3d_bindless_build_mutable_type_list(mutable_descriptor_types, device->bindless_state.flags, flags);
         mutable_descriptor_list[set_info->binding_index].pDescriptorTypes = mutable_descriptor_types;
+        for (i = 0; i < mutable_descriptor_list[set_info->binding_index].descriptorTypeCount; i++)
+            set_info->mutable_type_mask |= vkd3d_null_descriptor_type_bit(mutable_descriptor_types[i]);
     }
 
     if ((vr = VK_CALL(vkCreateDescriptorSetLayout(device->vk_device,
